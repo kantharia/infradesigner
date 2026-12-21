@@ -4,6 +4,17 @@ import { addEdge as rfAddEdge } from '@xyflow/react';
 import { defaultEdgeData, markersForDirection } from '../data/edgeProps';
 import { withResolvedHandles, reresolveEdgesForNodes } from '../data/joints';
 import { applyTheme, loadCustomComponents, loadDiagrams, loadTheme, persistCustomComponents, persistDiagrams, persistTheme } from './storage';
+import {
+  checkFolderPermission,
+  clearSavedFolderHandle,
+  deleteDiagramFromFolder,
+  getSavedFolderHandle,
+  isFileSystemAccessSupported,
+  pickLocalFolder,
+  readProjectsFromFolder,
+  writeCustomComponentsToFolder,
+  writeDiagramToFolder,
+} from './localFolder';
 import type { CanvasState, SavedCustomComponent, SavedDiagram } from './types';
 import { COMPONENT_CATALOGUE } from '../data/components';
 import { emptyConfig } from '../data/configSchemas';
@@ -69,6 +80,19 @@ applyTheme(initialTheme);
 
 let clipboard: ElementClipboard | null = null;
 let pasteCount = 0;
+let activeFolderHandle: FileSystemDirectoryHandle | null = null;
+
+function mergeDiagrams(local: SavedDiagram[], folder: SavedDiagram[]): SavedDiagram[] {
+  const byId = new Map<string, SavedDiagram>();
+  for (const d of local) byId.set(d.id, d);
+  for (const d of folder) {
+    const existing = byId.get(d.id);
+    if (!existing || d.updatedAt > existing.updatedAt) {
+      byId.set(d.id, d);
+    }
+  }
+  return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
 
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   theme: initialTheme,
@@ -78,6 +102,10 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   currentId: null,
   currentName: 'Untitled',
   dirty: false,
+  autoSaveStatus: 'idle',
+  lastSavedAt: null,
+  folderName: null,
+  folderPermission: isFileSystemAccessSupported() ? 'none' : 'unsupported',
   hasClipboard: false,
 
   nodes: [],
@@ -237,6 +265,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       : [entry, ...current];
     persistCustomComponents(next);
     set({ customComponents: next });
+    if (activeFolderHandle && get().folderPermission === 'granted') {
+      void writeCustomComponentsToFolder(activeFolderHandle, next).catch(() => undefined);
+    }
     return true;
   },
 
@@ -244,6 +275,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const next = get().customComponents.filter((c) => c.id !== id);
     persistCustomComponents(next);
     set({ customComponents: next });
+    if (activeFolderHandle && get().folderPermission === 'granted') {
+      void writeCustomComponentsToFolder(activeFolderHandle, next).catch(() => undefined);
+    }
   },
 
   addEdge: (edge) =>
@@ -370,12 +404,15 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   startNew: (name) => {
     const s = get();
-    if (s.sessionOpen && s.dirty && !window.confirm('Discard unsaved changes?')) return;
+    if (s.sessionOpen && s.dirty) {
+      s.saveCurrent();
+    }
     set({
       sessionOpen: true,
-      currentId: null,
+      currentId: nanoid(),
       currentName: name?.trim() || 'Untitled',
       dirty: false,
+      autoSaveStatus: 'idle',
       nodes: [],
       edges: [],
       viewport: { x: 0, y: 0, zoom: 1 },
@@ -390,6 +427,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       currentId: diagram.id,
       currentName: diagram.name,
       dirty: false,
+      autoSaveStatus: 'idle',
       nodes: diagram.nodes,
       edges: diagram.edges,
       viewport: diagram.viewport,
@@ -401,13 +439,33 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const diagrams = snapshot(s);
     persistDiagrams(diagrams);
     const current = diagrams[0];
-    set({ diagrams, currentId: current.id, currentName: current.name, dirty: false });
+    set({
+      diagrams,
+      currentId: current.id,
+      currentName: current.name,
+      dirty: false,
+      autoSaveStatus: activeFolderHandle && s.folderPermission === 'granted' ? 'saving' : 'saved',
+      lastSavedAt: current.updatedAt,
+    });
+
+    if (activeFolderHandle && s.folderPermission === 'granted') {
+      void writeDiagramToFolder(activeFolderHandle, current)
+        .then(() => {
+          set({ autoSaveStatus: 'saved' });
+        })
+        .catch(() => {
+          set({ autoSaveStatus: 'error' });
+        });
+    }
   },
 
   deleteSavedDiagram: (id) => {
     const diagrams = get().diagrams.filter((d) => d.id !== id);
     persistDiagrams(diagrams);
     set({ diagrams });
+    if (activeFolderHandle && get().folderPermission === 'granted') {
+      void deleteDiagramFromFolder(activeFolderHandle, id).catch(() => undefined);
+    }
   },
 
   setCurrentName: (name) => set({ currentName: name, dirty: true }),
@@ -452,7 +510,98 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   showStartScreen: () => {
     const s = get();
-    if (s.sessionOpen && s.dirty && !window.confirm('You have unsaved changes. Leave anyway?')) return;
+    if (s.sessionOpen && s.dirty) {
+      s.saveCurrent();
+    }
     set({ sessionOpen: false, diagrams: loadDiagrams() });
+  },
+
+  initLocalFolder: async () => {
+    if (!isFileSystemAccessSupported()) {
+      set({ folderPermission: 'unsupported' });
+      return;
+    }
+    const handle = await getSavedFolderHandle();
+    if (!handle) {
+      activeFolderHandle = null;
+      set({ folderName: null, folderPermission: 'none' });
+      return;
+    }
+    activeFolderHandle = handle;
+    const perm = await checkFolderPermission(handle, false);
+    set({ folderName: handle.name, folderPermission: perm });
+    if (perm === 'granted') {
+      await get().syncFromLocalFolder();
+    }
+  },
+
+  chooseLocalFolder: async () => {
+    try {
+      const handle = await pickLocalFolder();
+      if (!handle) return false;
+      activeFolderHandle = handle;
+      const perm = await checkFolderPermission(handle, true);
+      set({ folderName: handle.name, folderPermission: perm });
+      if (perm === 'granted') {
+        await get().syncFromLocalFolder();
+        // Also export existing localStorage diagrams & custom components into the newly chosen folder
+        for (const d of get().diagrams) {
+          await writeDiagramToFolder(handle, d);
+        }
+        if (get().customComponents.length > 0) {
+          await writeCustomComponentsToFolder(handle, get().customComponents);
+        }
+      }
+      return perm === 'granted';
+    } catch {
+      return false;
+    }
+  },
+
+  reconnectLocalFolder: async () => {
+    if (!activeFolderHandle) {
+      const saved = await getSavedFolderHandle();
+      if (!saved) return get().chooseLocalFolder();
+      activeFolderHandle = saved;
+    }
+    const handle = activeFolderHandle;
+    const perm = await checkFolderPermission(handle, true);
+    set({ folderName: handle.name, folderPermission: perm });
+    if (perm === 'granted') {
+      await get().syncFromLocalFolder();
+    }
+    return perm === 'granted';
+  },
+
+  disconnectLocalFolder: async () => {
+    activeFolderHandle = null;
+    await clearSavedFolderHandle();
+    set({
+      folderName: null,
+      folderPermission: isFileSystemAccessSupported() ? 'none' : 'unsupported',
+    });
+  },
+
+  syncFromLocalFolder: async () => {
+    if (!activeFolderHandle || get().folderPermission !== 'granted') return;
+    try {
+      const { diagrams: folderDiagrams, customComponents } =
+        await readProjectsFromFolder(activeFolderHandle);
+      const merged = mergeDiagrams(get().diagrams, folderDiagrams);
+      persistDiagrams(merged);
+      set({ diagrams: merged });
+
+      if (customComponents && customComponents.length > 0) {
+        const existingIds = new Set(get().customComponents.map((c) => c.id));
+        const mergedCustoms = [
+          ...get().customComponents,
+          ...customComponents.filter((c) => !existingIds.has(c.id)),
+        ];
+        persistCustomComponents(mergedCustoms);
+        set({ customComponents: mergedCustoms });
+      }
+    } catch {
+      // Ignore sync errors
+    }
   },
 }));

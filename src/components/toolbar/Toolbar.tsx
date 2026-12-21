@@ -1,5 +1,24 @@
 import { useState, type ReactNode } from 'react';
-import { Moon, Sun, FilePlus, FolderOpen, Save, Trash2, Download, Upload, Copy, ClipboardPaste, ClipboardCopy, Table2, FileImage, BringToFront, SendToBack } from 'lucide-react';
+import {
+  Moon,
+  Sun,
+  FilePlus,
+  FolderOpen,
+  Save,
+  Trash2,
+  Download,
+  Upload,
+  Copy,
+  ClipboardPaste,
+  ClipboardCopy,
+  Table2,
+  FileImage,
+  BringToFront,
+  SendToBack,
+  Type,
+  FolderCheck,
+  FolderInput,
+} from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import {
   copyTextToClipboard,
@@ -66,6 +85,12 @@ export function Toolbar() {
   const currentName = useCanvasStore((s) => s.currentName);
   const setCurrentName = useCanvasStore((s) => s.setCurrentName);
   const dirty = useCanvasStore((s) => s.dirty);
+  const autoSaveStatus = useCanvasStore((s) => s.autoSaveStatus);
+  const folderName = useCanvasStore((s) => s.folderName);
+  const folderPermission = useCanvasStore((s) => s.folderPermission);
+  const chooseLocalFolder = useCanvasStore((s) => s.chooseLocalFolder);
+  const reconnectLocalFolder = useCanvasStore((s) => s.reconnectLocalFolder);
+  const addNode = useCanvasStore((s) => s.addNode);
   const saveCurrent = useCanvasStore((s) => s.saveCurrent);
   const importIntoSession = useCanvasStore((s) => s.importIntoSession);
   const addImportedDiagrams = useCanvasStore((s) => s.addImportedDiagrams);
@@ -129,7 +154,21 @@ export function Toolbar() {
           }}
         />
         {dirty ? (
-          <span style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}>unsaved</span>
+          <span style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)', whiteSpace: 'nowrap' }}>
+            unsaved…
+          </span>
+        ) : autoSaveStatus === 'saving' ? (
+          <span style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)', whiteSpace: 'nowrap' }}>
+            saving…
+          </span>
+        ) : autoSaveStatus === 'error' ? (
+          <span style={{ color: 'var(--cat-security)', fontSize: 'var(--text-xs)', whiteSpace: 'nowrap' }}>
+            folder error
+          </span>
+        ) : autoSaveStatus === 'saved' ? (
+          <span style={{ color: 'var(--cat-data)', fontSize: 'var(--text-xs)', whiteSpace: 'nowrap' }}>
+            {folderPermission === 'granted' && folderName ? `saved · ${folderName}` : 'saved'}
+          </span>
         ) : null}
       </div>
 
@@ -142,6 +181,40 @@ export function Toolbar() {
         </IconBtn>
         <IconBtn label="Save" onClick={saveCurrent}>
           <Save size={16} />
+        </IconBtn>
+        {folderPermission !== 'unsupported' ? (
+          <IconBtn
+            label={
+              folderPermission === 'granted' && folderName
+                ? `Auto-saving to "${folderName}" (click to change folder)`
+                : folderPermission === 'prompt' && folderName
+                  ? `Reconnect local folder "${folderName}"`
+                  : 'Choose local auto-save folder'
+            }
+            onClick={() => {
+              if (folderPermission === 'prompt') {
+                void reconnectLocalFolder();
+              } else {
+                void chooseLocalFolder();
+              }
+            }}
+          >
+            {folderPermission === 'granted' ? (
+              <FolderCheck size={16} style={{ color: 'var(--cat-data)' }} />
+            ) : (
+              <FolderInput size={16} />
+            )}
+          </IconBtn>
+        ) : null}
+        <IconBtn
+          label="Add text label"
+          onClick={() => {
+            const x = Math.round((-viewport.x + 320) / (viewport.zoom || 1));
+            const y = Math.round((-viewport.y + 200) / (viewport.zoom || 1));
+            addNode('text-label', { x, y });
+          }}
+        >
+          <Type size={16} />
         </IconBtn>
         <IconBtn label="Import JSON onto canvas" onClick={() => void importInfraFromFile(addImportedDiagrams)}>
           <Upload size={16} />

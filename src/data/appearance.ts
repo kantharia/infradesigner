@@ -48,6 +48,54 @@ export function stringifyCustomKv(rows: { key: string; value: string }[]): strin
   return JSON.stringify(rows.filter((r) => r.key.trim()));
 }
 
+export interface CustomSection {
+  id: string;
+  title: string;
+  items: { key: string; value: string }[];
+}
+
+export function parseCustomSections(raw: string | undefined): CustomSection[] {
+  if (!raw?.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((sec, idx) => {
+        if (!sec || typeof sec !== 'object') return null;
+        const rec = sec as { id?: unknown; title?: unknown; items?: unknown };
+        const items = Array.isArray(rec.items)
+          ? rec.items
+              .map((row) => {
+                if (!row || typeof row !== 'object') return null;
+                const r = row as { key?: unknown; value?: unknown };
+                const key = String(r.key ?? '').trim();
+                if (!key) return null;
+                return { key, value: String(r.value ?? '') };
+              })
+              .filter((r): r is { key: string; value: string } => r !== null)
+          : [];
+        return {
+          id: String(rec.id ?? `sec-${idx}`),
+          title: String(rec.title ?? '').trim() || 'Custom Section',
+          items,
+        };
+      })
+      .filter((sec): sec is CustomSection => sec !== null);
+  } catch {
+    return [];
+  }
+}
+
+export function stringifyCustomSections(sections: CustomSection[]): string {
+  return JSON.stringify(
+    sections.map((s) => ({
+      id: s.id,
+      title: s.title.trim() || 'Custom Section',
+      items: s.items.filter((r) => r.key.trim()),
+    })),
+  );
+}
+
 export function displayTypeLabel(
   componentId: string,
   config: Record<string, string> | undefined,

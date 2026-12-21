@@ -127,7 +127,7 @@ function InfraGroupNodeComponent({ id, data, selected }: InfraNodeProps) {
           }}
         >
           <TechIcon
-            hint={hint}
+            hint={hint || def?.name || String(data.componentId)}
             fallbackName={data.config?.iconName || def?.icon || 'Box'}
             size={16}
             color={catColor}
