@@ -6,22 +6,38 @@ export const CONTAINER_IDS = [
   'physical-server',
   'vm',
   'k8s-cluster',
+  'k8s-namespace',
   'k8s-node',
+  'k8s-deployment',
+  'k8s-pod',
+  'docker-host',
+  'docker-compose',
+  'docker-container',
   'container',
+  'pm2',
   'boundary',
 ] as const;
 
 export type ContainerId = (typeof CONTAINER_IDS)[number];
 
-const APPS = ['frontend', 'backend-svc', 'microservice', 'worker'] as const;
-const LOCAL_DATA = ['rdb', 'nosql', 'cache'] as const;
+const APPS = ['frontend', 'service', 'backend-svc', 'microservice', 'worker'] as const;
+const LOCAL_DATA = ['rdb', 'nosql', 'cache', 'kafka', 'rabbitmq', 'etcd'] as const;
+const K8S_WORKLOADS = ['k8s-deployment', 'k8s-pod', 'k8s-service', 'k8s-ingress', 'container', 'docker-container', ...APPS] as const;
+const DOCKER_CHILDREN = ['docker-container', 'container', ...APPS, ...LOCAL_DATA] as const;
 
 export const ALLOWED_CHILDREN: Record<ContainerId, readonly string[]> = {
-  'physical-server': ['vm', 'container', ...APPS, ...LOCAL_DATA, 'custom'],
-  vm: ['container', ...APPS, ...LOCAL_DATA, 'custom'],
-  'k8s-cluster': ['k8s-node', 'container', ...APPS, 'custom'],
-  'k8s-node': ['container', ...APPS, 'custom'],
-  container: [...APPS, 'custom'],
+  'physical-server': ['vm', 'docker-host', 'docker-compose', 'docker-container', 'container', 'pm2', ...APPS, ...LOCAL_DATA, 'apisix', 'otel-collector', 'custom', 'text-label'],
+  vm: ['docker-host', 'docker-compose', 'docker-container', 'container', 'pm2', ...APPS, ...LOCAL_DATA, 'apisix', 'otel-collector', 'custom', 'text-label'],
+  'k8s-cluster': ['k8s-namespace', 'k8s-node', ...K8S_WORKLOADS, ...LOCAL_DATA, 'apisix', 'otel-collector', 'prometheus', 'grafana', 'loki', 'tempo', 'jaeger', 'alertmanager', 'custom', 'text-label'],
+  'k8s-namespace': [...K8S_WORKLOADS, ...LOCAL_DATA, 'apisix', 'otel-collector', 'custom', 'text-label'],
+  'k8s-node': ['k8s-pod', 'container', 'docker-container', ...APPS, 'otel-collector', 'custom', 'text-label'],
+  'k8s-deployment': ['k8s-pod', 'container', 'docker-container', ...APPS, 'custom', 'text-label'],
+  'k8s-pod': ['container', 'docker-container', ...APPS, 'otel-collector', 'custom', 'text-label'],
+  'docker-host': ['docker-compose', 'docker-container', 'container', 'pm2', ...APPS, ...LOCAL_DATA, 'apisix', 'otel-collector', 'grafana', 'prometheus', 'loki', 'custom', 'text-label'],
+  'docker-compose': [...DOCKER_CHILDREN, 'apisix', 'otel-collector', 'grafana', 'prometheus', 'loki', 'custom', 'text-label'],
+  'docker-container': [...APPS, 'pm2', 'custom', 'text-label'],
+  container: [...APPS, 'pm2', 'custom', 'text-label'],
+  pm2: [...APPS, 'custom', 'text-label'],
   boundary: [],
 };
 
@@ -29,8 +45,15 @@ export const GROUP_SIZE: Record<ContainerId, { width: number; height: number }> 
   'physical-server': { width: 560, height: 380 },
   vm: { width: 440, height: 280 },
   'k8s-cluster': { width: 680, height: 440 },
+  'k8s-namespace': { width: 520, height: 340 },
   'k8s-node': { width: 400, height: 260 },
+  'k8s-deployment': { width: 340, height: 220 },
+  'k8s-pod': { width: 280, height: 180 },
+  'docker-host': { width: 520, height: 340 },
+  'docker-compose': { width: 460, height: 300 },
+  'docker-container': { width: 280, height: 180 },
   container: { width: 280, height: 180 },
+  pm2: { width: 320, height: 200 },
   boundary: { width: 520, height: 360 },
 };
 

@@ -17,6 +17,7 @@ function InfraNodeComponent({ id, data, selected }: InfraNodeProps) {
   const def = COMPONENT_CATALOGUE.find((c) => c.id === data.componentId);
   const hint = providerHintFromConfig(data.config);
   const isCustom = data.componentId === 'custom';
+  const isTextLabel = data.componentId === 'text-label';
   const catColor = categoryColorVar(
     data.config?.accent && data.config.accent !== 'default'
       ? data.config.accent
@@ -88,6 +89,89 @@ function InfraNodeComponent({ id, data, selected }: InfraNodeProps) {
     />
   );
 
+  if (isTextLabel) {
+    const fontSize = Number(data.config?.fontSize) || 16;
+    const weightMap: Record<string, number> = {
+      normal: 400,
+      medium: 500,
+      semibold: 600,
+      bold: 700,
+    };
+    const fontWeight = weightMap[data.config?.fontWeight ?? 'semibold'] ?? 600;
+    const showBorder = data.config?.showBorder === 'true';
+    const textColor =
+      data.config?.accent && data.config.accent !== 'default'
+        ? catColor
+        : 'var(--text-primary)';
+
+    return (
+      <div
+        className="infra-node relative flex items-center"
+        style={{
+          minWidth: 80,
+          padding: '6px 10px',
+          background: fillFromConfig(data.config, 'transparent', 0),
+          border: selected
+            ? '1px dashed var(--node-border-selected)'
+            : showBorder
+              ? '1px solid var(--node-border)'
+              : '1px solid transparent',
+          borderRadius: 6,
+          boxShadow: selected ? 'var(--node-shadow-selected)' : 'none',
+        }}
+      >
+        <Handle type="source" position={Position.Top} id="top" className="infra-handle" />
+        <Handle type="source" position={Position.Right} id="right" className="infra-handle" />
+        <Handle type="source" position={Position.Bottom} id="bottom" className="infra-handle" />
+        <Handle type="source" position={Position.Left} id="left" className="infra-handle" />
+
+        {editing === 'label' ? (
+          <input
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={onKeyDown}
+            className="outline-none"
+            style={{
+              background: 'transparent',
+              color: textColor,
+              fontSize,
+              fontWeight,
+              fontFamily: 'var(--font-ui)',
+              border: 'none',
+              padding: 0,
+              minWidth: 120,
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="text-left"
+            style={{
+              color: textColor,
+              fontSize,
+              fontWeight,
+              fontFamily: 'var(--font-ui)',
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              cursor: 'text',
+              whiteSpace: 'pre-wrap',
+            }}
+            onDoubleClick={(e) => {
+              e.stopPropagation();
+              setDraft(data.label);
+              setEditing('label');
+            }}
+          >
+            {data.label}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="relative flex flex-col">
       <div
@@ -128,7 +212,7 @@ function InfraNodeComponent({ id, data, selected }: InfraNodeProps) {
           }}
         >
           <TechIcon
-            hint={hint}
+            hint={hint || (isCustom ? undefined : def?.name || String(data.componentId))}
             fallbackName={data.config?.iconName || def?.icon || 'Box'}
             size={18}
             color={catColor}

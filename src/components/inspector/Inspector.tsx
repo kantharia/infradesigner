@@ -15,7 +15,13 @@ import {
   getAllowedChildIds,
   isContainerType,
 } from '../../data/containment';
-import { parseCustomKv, stringifyCustomKv } from '../../data/appearance';
+import {
+  parseCustomKv,
+  parseCustomSections,
+  stringifyCustomKv,
+  stringifyCustomSections,
+  type CustomSection,
+} from '../../data/appearance';
 import { useCanvasStore } from '../../store/canvasStore';
 import { markersForDirection, readEdgeData, type EdgeDirection } from '../../data/edgeProps';
 import {
@@ -388,46 +394,54 @@ function NodeInspector({
           />
         ))}
         {componentId === 'custom' ? (
-          <CustomKvEditor
-            rows={parseCustomKv(config.customKv)}
-            onChange={(rows) => onConfig('customKv', stringifyCustomKv(rows))}
-          />
-        ) : null}
-      </Section>
-
-      <Section title="Compute">
-        <label className="flex items-center" style={{ gap: 8, cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={isComputeEnabled(componentId, config)}
-            onChange={(e) => onConfig('isCompute', e.target.checked ? 'true' : 'false')}
-            style={{ accentColor: 'var(--accent)', width: 14, height: 14 }}
-          />
-          <span style={{ color: 'var(--text-primary)', fontSize: 'var(--text-sm)' }}>
-            This is a compute resource
-          </span>
-        </label>
-        {isComputeEnabled(componentId, config) ? (
           <>
-            {COMPUTE_FIELDS.map((field) => (
-              <FieldBlock
-                key={field.key}
-                field={field}
-                value={config[field.key] ?? ''}
-                onChange={(v) => onConfig(field.key, v)}
-              />
-            ))}
             <CustomKvEditor
-              title="Additional storage"
-              keyPlaceholder="Volume"
-              valuePlaceholder="Size"
-              addLabel="Add storage"
-              rows={parseCustomKv(config.computeExtraStorage)}
-              onChange={(rows) => onConfig('computeExtraStorage', stringifyCustomKv(rows))}
+              rows={parseCustomKv(config.customKv)}
+              onChange={(rows) => onConfig('customKv', stringifyCustomKv(rows))}
+            />
+            <CustomSectionsEditor
+              sections={parseCustomSections(config.customSections)}
+              onChange={(sections) => onConfig('customSections', stringifyCustomSections(sections))}
             />
           </>
         ) : null}
       </Section>
+
+      {componentId !== 'text-label' ? (
+        <Section title="Compute">
+          <label className="flex items-center" style={{ gap: 8, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={isComputeEnabled(componentId, config)}
+              onChange={(e) => onConfig('isCompute', e.target.checked ? 'true' : 'false')}
+              style={{ accentColor: 'var(--accent)', width: 14, height: 14 }}
+            />
+            <span style={{ color: 'var(--text-primary)', fontSize: 'var(--text-sm)' }}>
+              This is a compute resource
+            </span>
+          </label>
+          {isComputeEnabled(componentId, config) ? (
+            <>
+              {COMPUTE_FIELDS.map((field) => (
+                <FieldBlock
+                  key={field.key}
+                  field={field}
+                  value={config[field.key] ?? ''}
+                  onChange={(v) => onConfig(field.key, v)}
+                />
+              ))}
+              <CustomKvEditor
+                title="Additional storage"
+                keyPlaceholder="Volume"
+                valuePlaceholder="Size"
+                addLabel="Add storage"
+                rows={parseCustomKv(config.computeExtraStorage)}
+                onChange={(rows) => onConfig('computeExtraStorage', stringifyCustomKv(rows))}
+              />
+            </>
+          ) : null}
+        </Section>
+      ) : null}
 
       {componentId === 'custom' ? (
         <button
@@ -801,6 +815,111 @@ function CustomKvEditor({
       >
         <Plus size={14} />
         {addLabel}
+      </button>
+    </div>
+  );
+}
+
+function CustomSectionsEditor({
+  sections,
+  onChange,
+}: {
+  sections: CustomSection[];
+  onChange: (sections: CustomSection[]) => void;
+}) {
+  const input: CSSProperties = {
+    flex: 1,
+    minWidth: 0,
+    background: 'var(--surface-2)',
+    color: 'var(--text-primary)',
+    border: '1px solid var(--surface-border)',
+    borderRadius: 6,
+    fontSize: 'var(--text-sm)',
+    fontFamily: 'var(--font-ui)',
+    padding: '5px 8px',
+    outline: 'none',
+    fontWeight: 600,
+  };
+
+  return (
+    <div className="flex flex-col" style={{ gap: 10, marginTop: 4 }}>
+      <span style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}>
+        Custom sections
+      </span>
+      {sections.map((sec) => (
+        <div
+          key={sec.id}
+          className="flex flex-col"
+          style={{
+            gap: 8,
+            padding: 8,
+            borderRadius: 8,
+            background: 'var(--surface-2)',
+            border: '1px solid var(--surface-border)',
+          }}
+        >
+          <div className="flex items-center" style={{ gap: 6 }}>
+            <input
+              value={sec.title}
+              placeholder="Section name"
+              onChange={(e) =>
+                onChange(
+                  sections.map((s) => (s.id === sec.id ? { ...s, title: e.target.value } : s)),
+                )
+              }
+              style={input}
+            />
+            <button
+              type="button"
+              aria-label="Remove section"
+              onClick={() => onChange(sections.filter((s) => s.id !== sec.id))}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--text-muted)',
+                cursor: 'pointer',
+                padding: 4,
+              }}
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+          <CustomKvEditor
+            title="Fields"
+            rows={sec.items}
+            onChange={(items) =>
+              onChange(sections.map((s) => (s.id === sec.id ? { ...s, items } : s)))
+            }
+          />
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() =>
+          onChange([
+            ...sections,
+            {
+              id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              title: 'New Section',
+              items: [{ key: '', value: '' }],
+            },
+          ])
+        }
+        className="flex items-center"
+        style={{
+          gap: 6,
+          background: 'var(--surface-2)',
+          color: 'var(--text-primary)',
+          border: '1px solid var(--surface-border)',
+          borderRadius: 6,
+          padding: '6px 8px',
+          fontSize: 'var(--text-sm)',
+          cursor: 'pointer',
+          fontFamily: 'var(--font-ui)',
+        }}
+      >
+        <Plus size={14} />
+        Add custom section
       </button>
     </div>
   );

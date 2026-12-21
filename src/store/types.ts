@@ -1,6 +1,8 @@
 import type { Edge, Node, Viewport } from '@xyflow/react';
+import type { FolderPermission } from './localFolder';
 
 export type ThemeMode = 'light' | 'dark';
+export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 export interface InfraNodeData {
   componentId: string;
@@ -36,6 +38,10 @@ export interface CanvasState {
   currentId: string | null;
   currentName: string;
   dirty: boolean;
+  autoSaveStatus: AutoSaveStatus;
+  lastSavedAt: string | null;
+  folderName: string | null;
+  folderPermission: FolderPermission;
 
   nodes: Node<InfraNodeData>[];
   edges: Edge[];
@@ -77,4 +83,10 @@ export interface CanvasState {
   importIntoSession: (diagrams: SavedDiagram[]) => void;
   addImportedDiagrams: (diagrams: SavedDiagram[]) => void;
   showStartScreen: () => void;
+
+  initLocalFolder: () => Promise<void>;
+  chooseLocalFolder: () => Promise<boolean>;
+  reconnectLocalFolder: () => Promise<boolean>;
+  disconnectLocalFolder: () => Promise<void>;
+  syncFromLocalFolder: () => Promise<void>;
 }

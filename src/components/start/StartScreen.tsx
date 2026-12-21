@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FilePlus, Trash2, Upload, ClipboardPaste } from 'lucide-react';
+import { FilePlus, Trash2, Upload, ClipboardPaste, FolderCheck, FolderInput, RefreshCw } from 'lucide-react';
 import { useCanvasStore } from '../../store/canvasStore';
 import { importInfraFromFile } from '../../data/importInfra';
 import { PasteInfraModal } from '../io/PasteInfraModal';
@@ -18,6 +18,11 @@ export function StartScreen() {
   const openDiagram = useCanvasStore((s) => s.openDiagram);
   const deleteSavedDiagram = useCanvasStore((s) => s.deleteSavedDiagram);
   const importIntoSession = useCanvasStore((s) => s.importIntoSession);
+  const folderName = useCanvasStore((s) => s.folderName);
+  const folderPermission = useCanvasStore((s) => s.folderPermission);
+  const chooseLocalFolder = useCanvasStore((s) => s.chooseLocalFolder);
+  const reconnectLocalFolder = useCanvasStore((s) => s.reconnectLocalFolder);
+  const syncFromLocalFolder = useCanvasStore((s) => s.syncFromLocalFolder);
   const [pasteOpen, setPasteOpen] = useState(false);
 
   return (
@@ -118,6 +123,93 @@ export function StartScreen() {
           Accepts Infra Designer exports, a simple spec with components and connections,
           Kubernetes JSON (kubectl get -o json), or Terraform JSON resource maps.
         </div>
+
+        {folderPermission !== 'unsupported' ? (
+          <div
+            className="flex items-center justify-between"
+            style={{
+              background: 'var(--surface-2)',
+              border: '1px solid var(--surface-border)',
+              borderRadius: 8,
+              padding: '8px 12px',
+              gap: 'var(--sp-2)',
+            }}
+          >
+            <div className="flex min-w-0 items-center" style={{ gap: 8 }}>
+              {folderPermission === 'granted' ? (
+                <FolderCheck size={15} style={{ color: 'var(--cat-data)', flexShrink: 0 }} />
+              ) : (
+                <FolderInput size={15} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
+              )}
+              <div className="min-w-0">
+                <div
+                  className="truncate"
+                  style={{ color: 'var(--text-primary)', fontSize: 'var(--text-xs)', fontWeight: 500 }}
+                >
+                  {folderPermission === 'granted' && folderName
+                    ? `Auto-save folder: ${folderName}`
+                    : folderPermission === 'prompt' && folderName
+                      ? `Reconnect folder: ${folderName}`
+                      : 'Local auto-save folder'}
+                </div>
+                <div style={{ color: 'var(--text-muted)', fontSize: 11 }}>
+                  {folderPermission === 'granted'
+                    ? 'All projects save automatically as JSON'
+                    : 'Choose a folder on disk to auto-save projects'}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center" style={{ gap: 6, flexShrink: 0 }}>
+              {folderPermission === 'granted' ? (
+                <button
+                  type="button"
+                  title="Sync from folder"
+                  onClick={() => void syncFromLocalFolder()}
+                  style={{
+                    background: 'var(--surface-3)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--surface-border)',
+                    borderRadius: 6,
+                    padding: '4px 8px',
+                    fontSize: 'var(--text-xs)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <RefreshCw size={12} />
+                  Sync
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  if (folderPermission === 'prompt') {
+                    void reconnectLocalFolder();
+                  } else {
+                    void chooseLocalFolder();
+                  }
+                }}
+                style={{
+                  background: 'var(--surface-3)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--surface-border)',
+                  borderRadius: 6,
+                  padding: '4px 10px',
+                  fontSize: 'var(--text-xs)',
+                  cursor: 'pointer',
+                }}
+              >
+                {folderPermission === 'prompt'
+                  ? 'Reconnect'
+                  : folderPermission === 'granted'
+                    ? 'Change'
+                    : 'Choose'}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div>
           <div

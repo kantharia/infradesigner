@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Canvas } from './components/canvas/Canvas';
 import { ComponentPalette } from './components/palette/ComponentPalette';
@@ -9,6 +10,35 @@ import { useCanvasStore } from './store/canvasStore';
 export default function App() {
   const sessionOpen = useCanvasStore((s) => s.sessionOpen);
   const currentId = useCanvasStore((s) => s.currentId);
+  const dirty = useCanvasStore((s) => s.dirty);
+  const nodes = useCanvasStore((s) => s.nodes);
+  const edges = useCanvasStore((s) => s.edges);
+  const currentName = useCanvasStore((s) => s.currentName);
+  const saveCurrent = useCanvasStore((s) => s.saveCurrent);
+  const initLocalFolder = useCanvasStore((s) => s.initLocalFolder);
+
+  useEffect(() => {
+    void initLocalFolder();
+  }, [initLocalFolder]);
+
+  useEffect(() => {
+    if (!sessionOpen || !dirty) return;
+    const timer = window.setTimeout(() => {
+      saveCurrent();
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [sessionOpen, dirty, nodes, edges, currentName, saveCurrent]);
+
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      const state = useCanvasStore.getState();
+      if (state.sessionOpen && state.dirty) {
+        state.saveCurrent();
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
 
   if (!sessionOpen) {
     return <StartScreen />;

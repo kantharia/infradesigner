@@ -1,7 +1,8 @@
 import type { DragEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { ComponentDefinition } from '../../data/components';
-import { categoryColorVar, getComponentIcon } from '../../data/components';
+import { categoryColorVar } from '../../data/components';
+import { TechIcon } from '../../data/providerIcons';
 import { isContainerType } from '../../data/containment';
 
 interface PaletteItemProps {
@@ -11,7 +12,6 @@ interface PaletteItemProps {
 }
 
 export function PaletteItem({ component, presetId, onDelete }: PaletteItemProps) {
-  const Icon = getComponentIcon(component.icon);
   const catColor = categoryColorVar(component.category);
 
   const onDragStart = (event: DragEvent) => {
@@ -46,7 +46,12 @@ export function PaletteItem({ component, presetId, onDelete }: PaletteItemProps)
         e.currentTarget.style.background = 'transparent';
       }}
     >
-      <Icon size={14} strokeWidth={1.75} style={{ color: catColor, flexShrink: 0 }} />
+      <TechIcon
+        hint={component.id === 'custom' ? undefined : component.name}
+        fallbackName={component.icon}
+        size={14}
+        color={catColor}
+      />
       <span className="truncate flex-1">{component.name}</span>
       {isContainerType(component.id) ? (
         <span style={{ color: 'var(--text-muted)', fontSize: 10 }}>nests</span>
